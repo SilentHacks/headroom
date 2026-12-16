@@ -250,6 +250,21 @@ private func response(_ value: String) -> Data { Data(value.utf8) }
     #expect(try store.load().allSatisfy(\.showInMenuBar))
 }
 
+@Test @MainActor func movedAccountsKeepTheirNewOrderAndSettingsAfterRestart() throws {
+    let store = try temporaryStore()
+    defer { try? FileManager.default.removeItem(at: store.root) }
+    let a = Account(label: "A"), b = Account(label: "B", provider: .codex), c = Account(label: "C", provider: .amp)
+    try store.save([a, b, c])
+    let monitor = try Monitor(store: store, fetch: { _ in throw MonitorError.network })
+    try monitor.setMenuBarVisibility(b.id, visible: false)
+    try monitor.moveAccounts(fromOffsets: [2], toOffset: 0)
+    #expect(monitor.entries.map(\.id) == [c.id, a.id, b.id])
+    try monitor.moveAccounts(fromOffsets: [1], toOffset: 3)
+    let restarted = try Monitor(store: store, fetch: { _ in throw MonitorError.network })
+    #expect(restarted.entries.map(\.id) == [c.id, b.id, a.id])
+    #expect(restarted.entries.map { $0.account.showInMenuBar } == [true, false, true])
+}
+
 @Test @MainActor func pendingResetRejectsDuplicateUseAndSurvivesAnotherAccountRemoval() async throws {
     let store = try temporaryStore()
     defer { try? FileManager.default.removeItem(at: store.root) }

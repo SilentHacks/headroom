@@ -9,6 +9,7 @@ struct MonitorView: View {
     let connect: (Provider, Account?) -> Void
     var showResets: (Account) -> Void = { _ in }
     var showAgentAccess: () -> Void = {}
+    var showMenuBarOrder: () -> Void = {}
     var setResetAlerts: (UUID, Bool) async throws -> Void = { _, _ in }
     var initialProvider: Provider?
     @State private var code = ""
@@ -51,6 +52,8 @@ struct MonitorView: View {
                     Button("Refresh all", systemImage: "arrow.clockwise") {
                         Task { for entry in monitor.entries { await monitor.refresh(entry.id) } }
                     }.disabled(demo || login.accountID != nil || monitor.entries.isEmpty || monitor.entries.contains(where: \.refreshing))
+                    Button("Menu bar order…", systemImage: "arrow.up.arrow.down", action: showMenuBarOrder)
+                        .disabled(monitor.entries.isEmpty || login.accountID != nil)
                     Button("Local agent access…", systemImage: "terminal", action: showAgentAccess)
                 }.buttonStyle(.borderless).frame(maxWidth: .infinity, alignment: .leading).padding(14)
             }

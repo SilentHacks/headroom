@@ -31,7 +31,7 @@ Scanning accepts bounded literal dotenv assignments, not substitutions, shell bl
 
 ## Readings and controls
 
-Headings use email when returned, otherwise provider account IDs or a placeholder. OpenRouter reports **API key** or **Wallet** because its key API returns no account name or email. Custom names aren't requested or displayed. **Show in menu bar** pins a reading; unpinned accounts remain in the menu and settings. If all accounts are unpinned, a clickable gauge remains.
+Headings use email when returned, otherwise provider account IDs or a placeholder. OpenRouter reports **API key** or **Wallet** because its key API returns no account name or email. Custom names aren't requested or displayed. **Show in menu bar** pins a reading; unpinned accounts remain in the menu and settings. If all accounts are unpinned, a clickable gauge remains. **Menu bar order…** in the settings sidebar lists every account: drag rows to set the menu bar order, and switch each one's pin. The menu lists each service where its first account appears in that order.
 
 A single account spans the full menu row and settings pane. Multiple accounts use at most two columns, stacking in a narrow detail pane. Quota percentages round down to whole numbers; positive values below one percent show `<1%`. Credit amounts and balances retain their precision. Reset dates use your local timezone.
 
