@@ -93,6 +93,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                     connect: { [weak self] provider, account in self?.openConnection(provider, account: account) },
                     showResets: { [weak self] account in self?.openResetDetails(account) },
                     showAgentAccess: { [weak self] in self?.openAgentAccess() },
+                    showMenuBarOrder: { [weak self] in self?.openMenuBarOrder() },
                     setResetAlerts: { [weak self] id, enabled in
                         guard let self, !self.demo else { return }
                         if enabled, try await !self.resetNotifications.requestPermission() {
@@ -111,6 +112,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 try LocalMCP.write(monitor.entries, root: monitor.store.root, enabled: enabled)
                 UserDefaults.standard.set(enabled, forKey: "localMCPEnabled")
             }, finish: { [weak self] in self?.closeSheet() }))
+    }
+
+    private func openMenuBarOrder() {
+        guard let monitor, connectionWindow == nil else { return }
+        openWindow()
+        presentSheet("Menu bar order", content: MenuBarOrderView(monitor: monitor, demo: demo,
+                                                                  finish: { [weak self] in self?.closeSheet() }))
     }
 
     private func updateLocalFeatures() {
@@ -325,11 +333,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         quickActions.autoenablesItems = false
         quickActions.addItem(NSMenuItem()) // Pull-down buttons reserve their first item for the label.
         addGlobalActions(to: quickActions)
-        let firstProvider = Provider.allCases.first { provider in monitor.entries.contains { $0.account.provider == provider } }
-        for provider in Provider.allCases {
+        // Services follow the saved account order: a service appears where its first account is.
+        var providers: [Provider] = []
+        for entry in monitor.entries where !providers.contains(entry.account.provider) { providers.append(entry.account.provider) }
+        for provider in providers {
             let entries = monitor.entries.filter { $0.account.provider == provider }
-            guard !entries.isEmpty else { continue }
-            let content = NSHostingView(rootView: ProviderAccountGrid(entries: entries, actions: provider == firstProvider ? quickActions : nil) { [weak self] entry in
+            let content = NSHostingView(rootView: ProviderAccountGrid(entries: entries, actions: provider == providers.first ? quickActions : nil) { [weak self] entry in
                 VStack(alignment: .leading, spacing: 8) {
                     AccountSummaryView(entry: entry, compact: true)
                     if provider == .codex {
