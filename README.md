@@ -16,7 +16,7 @@
 
 Connect multiple Claude and Codex accounts, even when they aren't signed in to your local CLIs. Keep subscription limits, reset times, and API balances together without opening each dashboard.
 
-Headroom is a native SwiftUI/AppKit app. It's free and open source. The [Apple silicon download](https://github.com/jkudish/headroom/releases/tag/v0.1.1) is signed and notarized by Apple.
+Headroom is a native SwiftUI/AppKit app. It's free and open source. The [Apple silicon download](https://github.com/jkudish/headroom/releases/tag/v0.1.2) is signed and notarized by Apple.
 
 ## A look at the app
 
@@ -32,10 +32,19 @@ These screenshots use the built-in demo. All accounts and readings are synthetic
 
 ![Headroom settings with a service sidebar and two synthetic Claude accounts](docs/images/account-settings.png)
 
+### Menu bar order
+
+Choose **Menu bar order…** in the settings sidebar. Drag rows to reorder the menu bar, and switch off accounts you don't want pinned.
+
+<p align="center">
+  <a href="docs/images/menu-bar-order.png"><img src="docs/images/menu-bar-order.png" width="440" alt="Menu bar order sheet listing five synthetic accounts with drag handles and Show in menu bar switches"></a>
+</p>
+
 ## What it does
 
 - Connect several accounts per provider, with separate credentials for each.
 - Pin account logos and readings to the menu bar. A native menu groups all connected accounts by service.
+- Drag accounts into the order you want in the menu bar. The menu lists services in the same order.
 - Compare accounts side by side in a resizable settings window.
 - Read subscription quotas, API spend, and credit balances where providers expose them. Missing readings stay unavailable.
 - Warn before unused Claude or Codex reset credits expire. Codex reset use requires confirmation.
@@ -47,7 +56,7 @@ Claude, Codex, Grok / SuperGrok, Grok Bot, Amp, and z.ai Coding Plan have connec
 
 You need **macOS 14 or later on an Apple silicon Mac**. Xcode isn't needed for the download. Intel builds haven't been verified. [Source-build instructions](#build-and-try-it) are below.
 
-1. Download `Headroom-0.1.1-arm64.zip` from [Releases](https://github.com/jkudish/headroom/releases/tag/v0.1.1) and unzip it.
+1. Download `Headroom-0.1.2-arm64.zip` from [Releases](https://github.com/jkudish/headroom/releases/tag/v0.1.2) and unzip it.
 2. Quit Headroom if it's running. Move `Headroom.app` to `~/Applications/`, replacing any older copy. Keep a single installed copy.
 3. Open Headroom, then choose **Add account** in the sidebar.
 

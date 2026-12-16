@@ -34,7 +34,7 @@ struct MenuBarOrderView: View {
                 }
             }
             .listStyle(.bordered(alternatesRowBackgrounds: true))
-            .frame(height: min(400, max(120, CGFloat(monitor.entries.count) * 44)))
+            .frame(height: min(400, max(120, CGFloat(monitor.entries.count) * 44 + 12)))
             if let error { UsageWarning(message: error) }
             HStack {
                 Spacer()
