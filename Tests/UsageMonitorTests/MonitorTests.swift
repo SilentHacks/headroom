@@ -250,6 +250,25 @@ private func response(_ value: String) -> Data { Data(value.utf8) }
     #expect(try store.load().allSatisfy(\.showInMenuBar))
 }
 
+@Test @MainActor func movedAccountsKeepTheirNewOrderAndSettingsAfterRestart() throws {
+    let store = try temporaryStore()
+    defer { try? FileManager.default.removeItem(at: store.root) }
+    let a = Account(label: "A"), b = Account(label: "B", provider: .codex), c = Account(label: "C", provider: .amp)
+    try store.save([a, b, c])
+    let monitor = try Monitor(store: store, fetch: { _ in throw MonitorError.network })
+    try monitor.setMenuBarVisibility(b.id, visible: false)
+    let providerOrder = Pref.order("codex,claude,amp")
+    try monitor.moveAccounts(fromOffsets: [2], toOffset: 0, providerOrder: providerOrder)
+    #expect(monitor.entries.map(\.id) == [c.id, b.id, a.id])
+    try monitor.moveAccounts(fromOffsets: [1], toOffset: 3)
+    let restarted = try Monitor(store: store, fetch: { _ in throw MonitorError.network })
+    let custom = Pref.menuAccounts(restarted.entries, custom: true, order: providerOrder)
+    #expect(custom.map(\.id) == [c.id, a.id, b.id])
+    #expect(custom.map { $0.account.showInMenuBar } == [true, true, false])
+    #expect(Pref.providers(in: custom) == [.amp, .claude, .codex])
+    #expect(Pref.menuAccounts(restarted.entries, custom: false, order: providerOrder).map(\.id) == [b.id, a.id, c.id])
+}
+
 @Test @MainActor func pendingResetRejectsDuplicateUseAndSurvivesAnotherAccountRemoval() async throws {
     let store = try temporaryStore()
     defer { try? FileManager.default.removeItem(at: store.root) }

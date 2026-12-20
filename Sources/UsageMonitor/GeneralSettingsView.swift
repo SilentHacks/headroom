@@ -59,7 +59,7 @@ struct GeneralSettingsView: View {
                     }
                 }.frame(height: 220)
                 HStack {
-                    Text("Drag to reorder.").font(.subheadline).foregroundStyle(.secondary)
+                    Text("Drag to reorder the sidebar and the default menu order.").font(.subheadline).foregroundStyle(.secondary)
                     Spacer()
                     Button("Restore default") { providerOrder = "" }.disabled(providerOrder.isEmpty)
                 }

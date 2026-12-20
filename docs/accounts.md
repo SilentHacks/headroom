@@ -4,7 +4,7 @@ Headroom keeps independent connections. You don't need to sign an account into y
 
 ## Claude and Codex
 
-Install the relevant official helper: [Claude Code](https://code.claude.com/docs/en/setup) or [Codex CLI](https://developers.openai.com/codex/cli/). Headroom looks in `~/.local/bin/`, `/opt/homebrew/bin/`, and `/usr/local/bin/`; it doesn't execute an arbitrary helper from your shell's `PATH`. The interfaces were checked with Claude Code 2.1.291 and Codex 0.153.4. Other versions need testing.
+Install the relevant official helper: [Claude Code](https://code.claude.com/docs/en/setup) or [Codex CLI](https://developers.openai.com/codex/cli/). Headroom looks in `~/.local/bin/`, `/opt/homebrew/bin/`, and `/usr/local/bin/`; it doesn't execute an arbitrary helper from your shell's `PATH`. The interfaces were checked with Claude Code 2.1.291 and Codex 0.153.4. Sign-in was also checked with Claude Code 2.1.331. Other versions need testing.
 
 1. Select the service in the sidebar and choose **Add account**, or use **Add account…** in the menu.
 2. Open the generated sign-in link in the browser profile for that account.
@@ -39,7 +39,7 @@ Scanning accepts bounded literal dotenv assignments, not substitutions, shell bl
 
 ## Readings and controls
 
-Headings use email when returned, otherwise provider account IDs or a placeholder. OpenRouter reports **API key** or **Wallet** because its key API returns no account name or email. Custom names aren't requested or displayed. **Show in menu bar** pins a reading; unpinned accounts remain in the menu and settings. If all accounts are unpinned, a clickable gauge remains.
+Headings use email when returned, otherwise provider account IDs or a placeholder. OpenRouter reports **API key** or **Wallet** because its key API returns no account name or email. Custom names aren't requested or displayed. **Show in menu bar** pins a reading; unpinned accounts remain in the menu and settings. If all accounts are unpinned, a clickable gauge remains. **Menu bar order…** in the settings sidebar lists every account: drag rows to set the menu bar order, and switch each one's pin. The menu lists each service where its first account appears in that order.
 
 A single account spans the full menu row and settings pane. Multiple accounts use at most two columns, stacking in a narrow detail pane. Quota percentages round down to whole numbers; positive values below one percent show `<1%`. Credit amounts and balances retain their precision. Reset dates use your local timezone.
 

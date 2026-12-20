@@ -6,6 +6,7 @@ enum Pref {
         static let refreshMinutes = "refreshMinutes", refreshOnMenuOpen = "refreshOnMenuOpen"
         static let menuLayout = "menuLayout", menuBarItems = "menuBarItems", pagedProvider = "pagedProvider"
         static let relativeResets = "relativeResets", showPace = "showPace"
+        static let customMenuBarOrder = "customMenuBarOrder"
         static let hideEmptyProviders = "hideEmptyProviders", providerOrder = "providerOrder"
     }
 
@@ -19,6 +20,7 @@ enum Pref {
     static var refreshOnMenuOpen: Bool { defaults.object(forKey: Key.refreshOnMenuOpen) as? Bool ?? true }
     static var pagedMenu: Bool { defaults.string(forKey: Key.menuLayout) == "paged" }
     static var perProviderMenuBar: Bool { defaults.string(forKey: Key.menuBarItems) == "perProvider" }
+    static var customMenuBarOrder: Bool { defaults.bool(forKey: Key.customMenuBarOrder) }
     static var providerOrder: [Provider] { order(defaults.string(forKey: Key.providerOrder) ?? "") }
 
     // Claude and Antigravity start a helper or share a strict limit, so they never poll faster.
@@ -39,6 +41,16 @@ enum Pref {
         guard let index = updated.firstIndex(of: provider), updated.indices.contains(index + offset) else { return order }
         updated.swapAt(index, index + offset)
         return updated
+    }
+
+    static func menuAccounts(_ entries: [AccountEntry], custom: Bool = customMenuBarOrder,
+                             order: [Provider] = providerOrder) -> [AccountEntry] {
+        custom ? entries : sorted(entries, order: order)
+    }
+
+    static func providers(in entries: [AccountEntry]) -> [Provider] {
+        var seen = Set<Provider>()
+        return entries.map { $0.account.provider }.filter { seen.insert($0).inserted }
     }
 
     static func sorted(_ entries: [AccountEntry], order: [Provider] = providerOrder) -> [AccountEntry] {

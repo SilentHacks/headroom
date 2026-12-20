@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import SwiftUI
 
 struct AccountEntry: Identifiable {
     var account: Account
@@ -108,6 +109,15 @@ final class Monitor {
         accounts[index].showInMenuBar = visible
         try store.save(accounts)
         entries[index].account = accounts[index]
+    }
+
+    /// The saved account order sets the menu bar and menu order.
+    func moveAccounts(fromOffsets source: IndexSet, toOffset destination: Int,
+                      providerOrder: [Provider]? = nil) throws {
+        var moved = providerOrder.map { Pref.sorted(entries, order: $0) } ?? entries
+        moved.move(fromOffsets: source, toOffset: destination)
+        try store.save(moved.map(\.account))
+        entries = moved
     }
 
     func setResetAlerts(_ id: UUID, enabled: Bool) throws {

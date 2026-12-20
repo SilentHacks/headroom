@@ -21,6 +21,7 @@ enum UsageMonitorApp {
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate {
+    private var statusItemScopes: [Provider?] = []
     private var statusItems: [Provider?: NSStatusItem] = [:]
     private var menuScopes: [ObjectIdentifier: Provider?] = [:]
     private weak var observedButton: NSStatusBarButton?
@@ -102,6 +103,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                     showResets: { [weak self] account in self?.openResetDetails(account) },
                     showAgentAccess: { [weak self] in self?.openAgentAccess() },
                     showSettings: { [weak self] in self?.openSettings() },
+                    showMenuBarOrder: { [weak self] in self?.openMenuBarOrder() },
                     setResetAlerts: { [weak self] id, enabled in
                         guard let self, !self.demo else { return }
                         if enabled, try await !self.resetNotifications.requestPermission() {
@@ -120,6 +122,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 try LocalMCP.write(monitor.entries, root: monitor.store.root, enabled: enabled)
                 UserDefaults.standard.set(enabled, forKey: "localMCPEnabled")
             }, finish: { [weak self] in self?.closeSheet() }))
+    }
+
+    private func openMenuBarOrder() {
+        guard let monitor, connectionWindow == nil else { return }
+        openWindow()
+        presentSheet("Menu bar order", content: MenuBarOrderView(monitor: monitor, demo: demo,
+                                                                  finish: { [weak self] in self?.closeSheet() }))
     }
 
     private func updateLocalFeatures() {
@@ -296,7 +305,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             monitor.refreshInterval = interval
             scheduleAutomaticRefresh()
         }
-        let layout = "\(Pref.perProviderMenuBar)|\(Pref.encode(Pref.providerOrder))"
+        let layout = "\(Pref.perProviderMenuBar)|\(Pref.customMenuBarOrder)|\(Pref.encode(Pref.providerOrder))"
         if layout != appliedMenuBarLayout {
             appliedMenuBarLayout = layout
             updateStatusItem()
@@ -308,18 +317,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         availabilityTimer = nil
         guard let monitor else { return }
         let now = Date()
-        let ordered = Pref.sorted(monitor.entries)
-        let visible = Pref.providerOrder.filter { provider in
-            ordered.contains { $0.account.provider == provider && $0.account.showInMenuBar }
-        }
+        let ordered = Pref.menuAccounts(monitor.entries)
+        let pinnedProviders = Set(ordered.filter { $0.account.showInMenuBar }.map { $0.account.provider })
+        let visible = Pref.providers(in: ordered).filter { pinnedProviders.contains($0) }
         let scopes: [Provider?] = Pref.perProviderMenuBar && !visible.isEmpty ? visible : [nil]
-        for (scope, item) in statusItems where !scopes.contains(scope) {
-            if let menu = item.menu { menuScopes[ObjectIdentifier(menu)] = nil }
-            NSStatusBar.system.removeStatusItem(item)
-            statusItems[scope] = nil
+        if scopes != statusItemScopes {
+            for item in statusItems.values {
+                NSStatusBar.system.removeStatusItem(item)
+            }
+            statusItems.removeAll()
+            menuScopes.removeAll()
+            // New status items appear to the left of existing items.
+            for scope in scopes.reversed() { statusItems[scope] = newStatusItem(scope) }
+            statusItemScopes = scopes
         }
-        // A new status item appears left of existing ones, so the last provider is created first.
-        for scope in scopes.reversed() where statusItems[scope] == nil { statusItems[scope] = newStatusItem(scope) }
         guard let primary = statusItems[scopes[0]]?.button else { return }
         if appearanceObservation == nil || observedButton !== primary {
             observedButton = primary
@@ -376,7 +387,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         quickActions.autoenablesItems = false
         quickActions.addItem(NSMenuItem()) // Pull-down buttons reserve their first item for the label.
         addGlobalActions(to: quickActions)
-        var providers = Pref.providerOrder.filter { provider in monitor.entries.contains { $0.account.provider == provider } }
+        let ordered = Pref.menuAccounts(monitor.entries)
+        var providers = Pref.providers(in: ordered)
         if let scope {
             providers = providers.filter { $0 == scope }
         } else if Pref.pagedMenu, providers.count > 1 {
@@ -397,8 +409,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
         let firstProvider = providers.first
         for provider in providers {
-            let entries = monitor.entries.filter { $0.account.provider == provider }
-            guard !entries.isEmpty else { continue }
+            let entries = ordered.filter { $0.account.provider == provider }
             let content = NSHostingView(rootView: ProviderAccountGrid(entries: entries, actions: provider == firstProvider ? quickActions : nil, open: { [weak self] in
                 self?.cancelMenus()
                 self?.openWindow(provider)
