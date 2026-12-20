@@ -55,9 +55,15 @@ private let antigravityReport = """
     #expect(try await client.fetch(id).metrics.count == 3)
     try FileManager.default.setAttributes([.posixPermissions: 0o666], ofItemAtPath: token.path)
     await #expect(throws: MonitorError.invalidProfile) { try await client.fetch(id) }
+    try Data().write(to: directory.appendingPathComponent("antigravity-oauth-token-unified-session"))
+    await #expect(throws: MonitorError.signInRequired) { try await client.fetch(id) }
+    let unified = directory.appendingPathComponent("antigravity-oauth-token-unified")
+    try Data(#"{"id_token_email":"person@example.com"}"#.utf8).write(to: unified)
+    #expect(try await client.fetch(id).metrics.count == 3)
     let environment = try AntigravityAuth.environment(id, store: store)
     #expect(environment["HOME"] == AntigravityAuth.home(id, store: store).path && environment["SSH_TTY"] != nil)
     #expect(environment["AGY_CLI_DISABLE_AUTO_UPDATE"] == "true")
+    #expect(environment["AGY_CLI_FORCE_FILE_TOKEN_STORAGE"] == "1")
     #expect(environment["PATH"]?.hasPrefix(store.profile(id).appendingPathComponent("bin").path + ":") == true)
 }
 
@@ -73,10 +79,18 @@ private let antigravityReport = """
 }
 
 @Test func antigravitySignInRunsAgyInsidePrivatePseudoTerminal() throws {
-    guard FileManager.default.isExecutableFile(atPath: "/opt/homebrew/bin/agy") || FileManager.default.isExecutableFile(atPath: "/usr/local/bin/agy") else { return }
+    guard (try? AntigravityAuth.executable()) != nil else { return }
     let arguments = try AntigravityAuth.loginArguments()
     #expect(AntigravityAuth.terminal.path == "/usr/bin/script")
     #expect(Array(arguments.prefix(2)) == ["-q", "/dev/null"])
     #expect(arguments[2].hasSuffix("/agy"))
-    #expect(Array(arguments.dropFirst(3)) == AntigravityAuth.usageArguments)
+    #expect(Array(arguments.dropFirst(3)) == ["acp", "--login"])
+}
+
+@Test func antigravityUsesStandaloneUsageOnCLIVersionsThatSupportIt() {
+    #expect(AntigravityUsageCommand.requiresUpdate(version: "1.5.21\n"))
+    for version in ["1.5.22\n", "v1.6.0", "2.0.0", "unknown"] {
+        #expect(!AntigravityUsageCommand.requiresUpdate(version: version))
+    }
+    #expect(AntigravityClient.usageArguments == ["usage", "--json"])
 }

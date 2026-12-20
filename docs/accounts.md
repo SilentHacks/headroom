@@ -25,7 +25,7 @@ Devin has no self-serve usage API. In a signed-in app.devin.ai tab, open develop
 
 ## Antigravity
 
-Install the official CLI with `brew install --cask antigravity-cli`. Choose **Add account → Antigravity**, open the Google link in the right browser profile, then paste the authorization code shown after sign-in. agy waits about one minute for the code. The sign-in lives in this account's private Headroom home; existing agy and Antigravity app logins aren't imported or changed.
+Install the official CLI with `brew install --cask antigravity-cli`. Choose **Add account → Antigravity**, open the Google link in the right browser profile, then paste the authorization code shown after sign-in. agy waits about one minute for the code. Google sign-in gives agy access to that account's subscription quotas. Each Headroom account has a private CLI home, so it needs its own sign-in even if you already signed in to agy in Terminal or to the Antigravity app.
 
 ## API keys and tokens
 

@@ -1,17 +1,24 @@
 import Foundation
 
 struct AntigravityClient: Sendable {
+    static let usageArguments = ["usage", "--json"]
+    private static let commands = AntigravityUsageCommand()
     let store: AccountStore
     var usage: (@Sendable (UUID) async throws -> Data)? = nil
 
     func fetch(_ id: UUID) async throws -> UsageSnapshot {
-        let identity = try AntigravityAuth.identity(AntigravityAuth.tokenData(id, store: store))
+        let credential = try AntigravityAuth.tokenData(id, store: store)
+        let identity = try AntigravityAuth.identity(credential.data, unified: credential.unified)
         let data: Data
         if let usage { data = try await usage(id) }
         else {
-            data = try await ScopedCLI.run(executable: AntigravityAuth.executable(), arguments: AntigravityAuth.usageArguments,
-                                           environment: AntigravityAuth.environment(id, store: store),
-                                           directory: store.profile(id), timeout: 45)
+            let executable = try AntigravityAuth.executable()
+            let environment = try AntigravityAuth.environment(id, store: store)
+            let directory = store.profile(id)
+            try await Self.commands.requireSupportedVersion(for: executable, environment: environment, directory: directory)
+            try Task.checkCancellation()
+            data = try await ScopedCLI.run(executable: executable, arguments: Self.usageArguments,
+                                           environment: environment, directory: directory, timeout: 30)
         }
         return try Self.snapshot(data, identity: identity)
     }
@@ -61,16 +68,44 @@ struct AntigravityClient: Sendable {
     }
 }
 
+actor AntigravityUsageCommand {
+    private var cached: (executable: URL, modified: Date, requiresUpdate: Bool)?
+
+    func requireSupportedVersion(for executable: URL, environment: [String: String], directory: URL) async throws {
+        let modified = try? executable.resolvingSymlinksInPath()
+            .resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+        let requiresUpdate: Bool
+        if let cached, cached.executable == executable, cached.modified == modified {
+            requiresUpdate = cached.requiresUpdate
+        } else {
+            guard let version = try? await ScopedCLI.run(executable: executable, arguments: ["--version"],
+                                                        environment: environment, directory: directory, timeout: 5) else { return }
+            requiresUpdate = Self.requiresUpdate(version: String(decoding: version, as: UTF8.self))
+            if let modified { cached = (executable, modified, requiresUpdate) }
+        }
+        if requiresUpdate {
+            throw MonitorError.unsupported("Update the Antigravity CLI (agy) to 1.5.22 or newer to see limits.")
+        }
+    }
+
+    static func requiresUpdate(version: String) -> Bool {
+        let version = version.trimmingCharacters(in: .whitespacesAndNewlines)
+        let number = version.hasPrefix("v") ? version.dropFirst() : version[...]
+        let parts = number.split(separator: ".")
+        guard parts.count >= 3, let major = Int(parts[0]), let minor = Int(parts[1]),
+              let patch = Int(parts[2].prefix(while: { $0.isASCII && $0.isNumber })) else { return false }
+        return (major, minor, patch) < (1, 5, 22)
+    }
+}
+
 enum AntigravityAuth {
-    // Print mode signs in when needed, then reports quotas without running a model turn.
-    static let usageArguments = ["-p", "/usage", "--output-format", "json"]
     static let callback = "https://antigravity.google/oauth-callback"
     // agy offers interactive Google sign-in only with a controlling terminal, which a
     // menu bar app lacks. script(1) gives sign-in a private pseudo-terminal.
     static let terminal = URL(fileURLWithPath: "/usr/bin/script")
 
     static func loginArguments() throws -> [String] {
-        ["-q", "/dev/null", try executable().path] + usageArguments
+        ["-q", "/dev/null", try executable().path, "acp", "--login"]
     }
 
     static func executable() throws -> URL {
@@ -90,9 +125,10 @@ enum AntigravityAuth {
         try store.prepare(id)
         let launchers = store.profile(id).appendingPathComponent("bin")
         try installLaunchers(launchers)
-        // SSH_TTY selects agy's file token storage inside this private home, so the
-        // user's own agy login and Keychain item are never read or replaced.
+        // Keep the SSH hints for older agy releases and force file storage explicitly on newer ones.
         return ["HOME": home(id, store: store).path, "SSH_TTY": "headroom",
+                "SSH_CONNECTION": "127.0.0.1 0 127.0.0.1 0",
+                "AGY_CLI_FORCE_FILE_TOKEN_STORAGE": "1", "AGY_ACP_FORCE_FILE_STORAGE": "1",
                 "PATH": "\(launchers.path):/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin",
                 "AGY_CLI_DISABLE_AUTO_UPDATE": "true", "BROWSER": "/usr/bin/false", "TERM": "dumb", "NO_COLOR": "1"]
     }
@@ -120,7 +156,7 @@ enum AntigravityAuth {
         }
     }
 
-    static func tokenData(_ id: UUID, store: AccountStore) throws -> Data {
+    static func tokenData(_ id: UUID, store: AccountStore) throws -> (data: Data, unified: Bool) {
         var fd = open(home(id, store: store).path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
         guard fd >= 0 else { throw errno == ENOENT ? MonitorError.signInRequired : .invalidProfile }
         defer { close(fd) }
@@ -130,22 +166,35 @@ enum AntigravityAuth {
             close(fd)
             fd = next
         }
-        let file = openat(fd, "antigravity-oauth-token", O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        var marker = stat()
+        let unified = fstatat(fd, "antigravity-oauth-token-unified-session", &marker, AT_SYMLINK_NOFOLLOW) == 0
+        if unified {
+            guard marker.st_mode & S_IFMT == S_IFREG else { throw MonitorError.invalidProfile }
+        } else if errno != ENOENT {
+            throw MonitorError.invalidProfile
+        }
+        let name = unified ? "antigravity-oauth-token-unified" : "antigravity-oauth-token"
+        let file = openat(fd, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
         guard file >= 0 else { throw errno == ENOENT ? MonitorError.signInRequired : .invalidProfile }
         defer { close(file) }
         var attributes = stat()
         guard fstat(file, &attributes) == 0, attributes.st_uid == geteuid(), attributes.st_mode & 0o022 == 0,
               attributes.st_mode & S_IFMT == S_IFREG, attributes.st_size <= 1_048_576 else { throw MonitorError.invalidProfile }
-        do { return try FileHandle(fileDescriptor: file, closeOnDealloc: false).read(upToCount: 1_048_577) ?? Data() }
+        do {
+            let data = try FileHandle(fileDescriptor: file, closeOnDealloc: false).read(upToCount: 1_048_577) ?? Data()
+            return (data, unified)
+        }
         catch { throw MonitorError.invalidProfile }
     }
 
     // Reads only identity claims. The token itself stays with agy, which owns refresh.
-    static func identity(_ data: Data) throws -> AccountIdentity? {
-        guard let file = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let token = file["token"] as? [String: Any],
-              let access = token["access_token"] as? String, !access.isEmpty,
-              (token["refresh_token"] as? String)?.isEmpty == false else { throw MonitorError.signInRequired }
+    static func identity(_ data: Data, unified: Bool = false) throws -> AccountIdentity? {
+        guard let file = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw MonitorError.signInRequired }
+        if !unified {
+            guard let token = file["token"] as? [String: Any],
+                  let access = token["access_token"] as? String, !access.isEmpty,
+                  (token["refresh_token"] as? String)?.isEmpty == false else { throw MonitorError.signInRequired }
+        }
         guard let idToken = file["id_token"] as? String, !idToken.isEmpty else { return nil }
         let parts = idToken.split(separator: ".", omittingEmptySubsequences: false)
         guard parts.count == 3 else { throw MonitorError.invalidResponse }

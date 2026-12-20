@@ -25,7 +25,7 @@ The read uses the private dashboard endpoint `GET https://app.devin.ai/api/<orga
 
 ### Antigravity coverage
 
-Headroom runs `agy -p /usage --output-format json` in a private home per account. `SSH_TTY` selects agy's file token storage, so your own agy login and Keychain item are untouched. Browser launchers are stubbed and auto-update is disabled. agy owns the Google OAuth client, token refresh, and every Cloud Code request; Headroom never embeds Google client credentials or calls those endpoints itself. Reports don't run a model turn. Remaining fractions outside 0–1 stay unavailable. **Report parsing is fixture-tested; live sign-in and payloads remain unverified in Headroom.**
+Headroom runs [`agy usage --json`](https://antigravity.google/docs/cli/commands/usage/#checking-usage-from-your-shell) in a private home per account. Quota checks require Antigravity CLI 1.5.22 or later. Headroom starts Google sign-in with `agy acp --login` and forces agy to use file storage inside the private home, keeping your terminal login and Keychain item separate. agy handles sign-in, token refresh, and quota requests. Browser launchers are stubbed and auto-update is disabled. Report parsing is fixture-tested.
 
 ### Amp Orb coverage
 
