@@ -216,20 +216,29 @@ final class Monitor {
         do {
             let snapshot = try await fetch(id)
             guard requests[id] == requestID, let current = entries.firstIndex(where: { $0.id == id }) else { return }
-            if entries[current].account.identity != nil && snapshot.identity == nil {
+            let account = entries[current].account
+            let matches: (AccountIdentity, AccountIdentity) -> Bool = { lhs, rhs in
+                account.provider == .antigravity ? AntigravityAuth.matches(lhs, rhs) : lhs.matches(rhs)
+            }
+            var identityToSave = snapshot.identity
+            if account.identity != nil && snapshot.identity == nil {
                 throw MonitorError.invalidResponse
             }
             if let returned = snapshot.identity {
-                if let identity = entries[current].account.identity, !identity.matches(returned) {
+                if let identity = account.identity, !matches(identity, returned) {
                     throw MonitorError.identityChanged
                 }
                 if entries.contains(where: {
-                    $0.id != id && $0.account.provider == entries[current].account.provider
-                        && $0.account.identity?.matches(returned) == true
+                    $0.id != id && $0.account.provider == account.provider
+                        && $0.account.identity.map { matches($0, returned) } == true
                 }) { throw MonitorError.duplicateAccount }
+                if account.provider == .antigravity, let previous = account.identity,
+                   !AntigravityAuth.usesEmailIdentity(previous), AntigravityAuth.usesEmailIdentity(returned) {
+                    identityToSave = previous
+                }
             }
             var accounts = entries.map(\.account)
-            if let identity = snapshot.identity { accounts[current].identity = identity }
+            if let identityToSave { accounts[current].identity = identityToSave }
             try store.save(accounts)
             entries[current].account = accounts[current]
             entries[current].snapshot = snapshot

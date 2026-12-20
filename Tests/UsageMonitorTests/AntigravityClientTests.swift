@@ -14,9 +14,9 @@ private let antigravityReport = """
 
 @Test func antigravityParsesGroupedRemainingQuotasAndKeepsInvalidValuesUnavailable() throws {
     let snapshot = try AntigravityClient.snapshot(Data(antigravityReport.utf8), identity: nil)
-    #expect(snapshot.metrics.map(\.title) == ["Gemini Models · Weekly", "Gemini Models · 5-hour", "Claude and GPT models · 5-hour"])
-    #expect(abs((snapshot.metrics[0].value ?? 0) - 86) < 0.0001 && snapshot.metrics[0].kind == .quota)
-    #expect(snapshot.metrics[1].resetsAt != nil)
+    #expect(snapshot.metrics.map(\.title) == ["Gemini Models · 5-hour", "Gemini Models · Weekly", "Claude and GPT models · 5-hour"])
+    #expect(abs((snapshot.metrics[1].value ?? 0) - 86) < 0.0001 && snapshot.metrics[1].kind == .quota)
+    #expect(snapshot.metrics[0].resetsAt != nil)
     #expect(snapshot.metrics[2].value == nil && snapshot.metrics[2].resetsAt == nil)
 }
 
@@ -35,6 +35,11 @@ private let antigravityReport = """
     let file = #"{"token": {"access_token": "a", "refresh_token": "r", "token_type": "Bearer", "expiry": "2099-01-01T00:00:00Z"}, "auth_method": "consumer", "id_token": "eyJhbGciOiJub25lIn0.\#(claims).sig"}"#
     let identity = try #require(try AntigravityAuth.identity(Data(file.utf8)))
     #expect(identity.accountID == "fixture-subject" && identity.email == "person@example.com")
+    let emailOnly = #"{"token":{"access_token":"a","refresh_token":"r"},"id_token_email":"Person@example.com"}"#
+    let fallback = try #require(try AntigravityAuth.identity(Data(emailOnly.utf8)))
+    #expect(fallback.email == "Person@example.com")
+    #expect(AntigravityAuth.matches(identity, fallback))
+    #expect(!AntigravityAuth.matches(identity, .init(accountID: "another-subject", organizationID: "", email: fallback.email)))
     #expect(try AntigravityAuth.identity(Data(#"{"token": {"access_token": "a", "refresh_token": "r"}}"#.utf8)) == nil)
     #expect(throws: MonitorError.signInRequired) { try AntigravityAuth.identity(Data(#"{"token": {"access_token": ""}}"#.utf8)) }
 }
@@ -52,14 +57,15 @@ private let antigravityReport = """
     let token = directory.appendingPathComponent("antigravity-oauth-token")
     try Data(#"{"token": {"access_token": "a", "refresh_token": "r"}}"#.utf8).write(to: token)
     try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: token.path)
-    #expect(try await client.fetch(id).metrics.count == 3)
+    let snapshot = try await client.fetch(id)
+    #expect(snapshot.metrics.count == 3)
     try FileManager.default.setAttributes([.posixPermissions: 0o666], ofItemAtPath: token.path)
     await #expect(throws: MonitorError.invalidProfile) { try await client.fetch(id) }
     try Data().write(to: directory.appendingPathComponent("antigravity-oauth-token-unified-session"))
     await #expect(throws: MonitorError.signInRequired) { try await client.fetch(id) }
     let unified = directory.appendingPathComponent("antigravity-oauth-token-unified")
     try Data(#"{"id_token_email":"person@example.com"}"#.utf8).write(to: unified)
-    #expect(try await client.fetch(id).metrics.count == 3)
+    #expect(try await client.fetch(id).identity?.email == "person@example.com")
     let environment = try AntigravityAuth.environment(id, store: store)
     #expect(environment["HOME"] == AntigravityAuth.home(id, store: store).path && environment["SSH_TTY"] != nil)
     #expect(environment["AGY_CLI_DISABLE_AUTO_UPDATE"] == "true")

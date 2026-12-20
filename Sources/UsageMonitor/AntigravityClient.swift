@@ -32,21 +32,17 @@ struct AntigravityClient: Sendable {
         var metrics: [UsageMetric] = []
         for group in groups {
             guard let name = text(group["name"]), let buckets = group["buckets"] as? [[String: Any]], buckets.count <= 20 else { continue }
-            for bucket in buckets {
-                let window: String
-                switch bucket["window"] as? String {
-                case "5h": window = "5-hour"
-                case "weekly": window = "Weekly"
-                default: continue
+            for (key, window) in [("5h", "5-hour"), ("weekly", "Weekly")] {
+                for bucket in buckets where bucket["window"] as? String == key {
+                    let fraction = (bucket["remaining_fraction"] as? NSNumber).flatMap { number -> Double? in
+                        guard CFGetTypeID(number) != CFBooleanGetTypeID(), number.doubleValue.isFinite,
+                              (0...1).contains(number.doubleValue) else { return nil }
+                        return number.doubleValue
+                    }
+                    let reset = (bucket["reset_time"] as? String).flatMap(parseDate)
+                    metrics.append(.init(title: "\(name) · \(window)", kind: .quota, value: fraction.map { $0 * 100 },
+                                         resetsAt: reset.flatMap { $0 > now ? $0 : nil }))
                 }
-                let fraction = (bucket["remaining_fraction"] as? NSNumber).flatMap { number -> Double? in
-                    guard CFGetTypeID(number) != CFBooleanGetTypeID(), number.doubleValue.isFinite,
-                          (0...1).contains(number.doubleValue) else { return nil }
-                    return number.doubleValue
-                }
-                let reset = (bucket["reset_time"] as? String).flatMap(parseDate)
-                metrics.append(.init(title: "\(name) · \(window)", kind: .quota, value: fraction.map { $0 * 100 },
-                                     resetsAt: reset.flatMap { $0 > now ? $0 : nil }))
             }
         }
         guard !metrics.isEmpty else { throw MonitorError.invalidResponse }
@@ -99,6 +95,7 @@ actor AntigravityUsageCommand {
 }
 
 enum AntigravityAuth {
+    private static let emailIdentityPrefix = "email:"
     static let callback = "https://antigravity.google/oauth-callback"
     // agy offers interactive Google sign-in only with a controlling terminal, which a
     // menu bar app lacks. script(1) gives sign-in a private pseudo-terminal.
@@ -195,7 +192,13 @@ enum AntigravityAuth {
                   let access = token["access_token"] as? String, !access.isEmpty,
                   (token["refresh_token"] as? String)?.isEmpty == false else { throw MonitorError.signInRequired }
         }
-        guard let idToken = file["id_token"] as? String, !idToken.isEmpty else { return nil }
+        let storedEmail = (file["id_token_email"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let email = storedEmail.flatMap { value in
+            value.count <= 254 && value.range(of: #"^[^@\s]+@[^@\s]+$"#, options: .regularExpression) != nil ? value : nil
+        }
+        guard let idToken = file["id_token"] as? String, !idToken.isEmpty else {
+            return email.map { AccountIdentity(accountID: emailIdentityPrefix + $0.lowercased(), organizationID: "", email: $0) }
+        }
         let parts = idToken.split(separator: ".", omittingEmptySubsequences: false)
         guard parts.count == 3 else { throw MonitorError.invalidResponse }
         var payload = parts[1].replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
@@ -203,6 +206,17 @@ enum AntigravityAuth {
         guard let decoded = Data(base64Encoded: payload),
               let claims = try? JSONSerialization.jsonObject(with: decoded) as? [String: Any],
               let subject = claims["sub"] as? String, !subject.isEmpty, subject.count <= 256 else { throw MonitorError.invalidResponse }
-        return AccountIdentity(accountID: subject, organizationID: "", email: claims["email"] as? String ?? "")
+        let claimEmail = claims["email"] as? String
+        return AccountIdentity(accountID: subject, organizationID: "",
+                               email: claimEmail.flatMap { $0.isEmpty ? nil : $0 } ?? email ?? "")
+    }
+
+    static func usesEmailIdentity(_ identity: AccountIdentity) -> Bool {
+        identity.accountID.hasPrefix(emailIdentityPrefix)
+    }
+
+    static func matches(_ lhs: AccountIdentity, _ rhs: AccountIdentity) -> Bool {
+        lhs.matches(rhs) || ((usesEmailIdentity(lhs) || usesEmailIdentity(rhs)) &&
+                            !lhs.email.isEmpty && lhs.email.caseInsensitiveCompare(rhs.email) == .orderedSame)
     }
 }
